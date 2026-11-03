@@ -17,6 +17,7 @@ public struct StyledTextField: UIViewRepresentable {
     @Binding var text: String
     let configure: (UITextField) -> Void
     let formatter: Formatter?
+    let onBeginEditing: () -> Void
 
     // Returns the value represented by the input string. If the formatter cannot create a value from the input,
     // the callback is called with nil.
@@ -29,6 +30,10 @@ public struct StyledTextField: UIViewRepresentable {
 
         init(parent: StyledTextField) {
             self.parent = parent
+        }
+
+        public func textFieldDidBeginEditing(_ textField: UITextField) {
+            parent.onBeginEditing()
         }
 
         public func textFieldShouldClear(_ textField: UITextField) -> Bool {
@@ -82,11 +87,13 @@ public struct StyledTextField: UIViewRepresentable {
         text: Binding<String>,
         formatter: Formatter? = nil,
         getValue: ((AnyObject?) -> Void)? = nil,
+        onBeginEditing: @escaping () -> Void = {},
         configure: @escaping (UITextField) -> Void
     ) {
         self._text = text
         self.formatter = formatter
         self.getValue = getValue
+        self.onBeginEditing = onBeginEditing
         self.configure = configure
     }
 
@@ -122,6 +129,7 @@ public struct StyledTextField: NSViewRepresentable {
     let configure: (NSTextField) -> Void
     let formatter: Formatter?
     let commitOnEndEditing: Bool
+    let onBeginEditing: () -> Void
 
     // Returns the value represented by the input string. If the formatter cannot create a value from the input,
     // the callback is called with nil.
@@ -139,6 +147,7 @@ public struct StyledTextField: NSViewRepresentable {
 
         public func controlTextDidBeginEditing(_ obj: Notification) {
             committedText = nil
+            parent.onBeginEditing()
         }
 
         public func controlTextDidChange(_ obj: Notification) {
@@ -217,12 +226,14 @@ public struct StyledTextField: NSViewRepresentable {
         getValue: ((AnyObject?) -> Void)? = nil,
         // Return always commits. Disable this for fields that submit actions rather than edit a value.
         commitOnEndEditing: Bool = true,
+        onBeginEditing: @escaping () -> Void = {},
         configure: @escaping (NSTextField) -> Void
     ) {
         self._text = text
         self.formatter = formatter
         self.getValue = getValue
         self.commitOnEndEditing = commitOnEndEditing
+        self.onBeginEditing = onBeginEditing
         self.configure = configure
     }
 

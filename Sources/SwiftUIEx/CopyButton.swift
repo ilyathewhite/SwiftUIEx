@@ -34,16 +34,29 @@ public struct CopyButton<T: TransferableEx>: View {
     let value: T?
 
     @State private var didCopy = false
+    private var feedback: Bool?
+    private var copyAction: (() -> Void)?
 
     var icon: String {
-        didCopy ? "checkmark" : "square.on.square"
+        (feedback ?? didCopy) ? "checkmark" : "square.on.square"
     }
 
     public init(_ value: T?) {
         self.value = value
     }
 
+    /// A controlled button for features that own clipboard access and feedback lifetime.
+    public init(_ value: T?, didCopy: Bool, action: @escaping () -> Void) {
+        self.value = value
+        self.feedback = didCopy
+        self.copyAction = action
+    }
+
     func copy() {
+        if let copyAction {
+            copyAction()
+            return
+        }
         guard let value else { return }
 #if os(macOS)
         let pboard = NSPasteboard.general
