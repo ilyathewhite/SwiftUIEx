@@ -26,7 +26,7 @@ public struct StyledTextField: UIViewRepresentable {
     @Environment(\.foregroundColor) var foregroundColor
 
     public class Coordinator: NSObject, UITextFieldDelegate {
-        let parent: StyledTextField
+        var parent: StyledTextField
 
         init(parent: StyledTextField) {
             self.parent = parent
@@ -115,6 +115,7 @@ public struct StyledTextField: UIViewRepresentable {
     }
 
     public func updateUIView(_ textField: UITextField, context: Context) {
+        context.coordinator.parent = self
         if textField.text != text {
             textField.text = text
         }
@@ -138,7 +139,7 @@ public struct StyledTextField: NSViewRepresentable {
     @Environment(\.foregroundColor) var foregroundColor
 
     public class Coordinator: NSObject, NSTextFieldDelegate {
-        let parent: StyledTextField
+        var parent: StyledTextField
         private var committedText: String?
 
         init(parent: StyledTextField) {
@@ -254,6 +255,7 @@ public struct StyledTextField: NSViewRepresentable {
     }
 
     public func updateNSView(_ textField: NSTextField, context: Context) {
+        context.coordinator.parent = self
         if textField.stringValue != text {
             textField.stringValue = text
         }
