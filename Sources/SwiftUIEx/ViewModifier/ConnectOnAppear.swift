@@ -11,16 +11,26 @@ public struct ConnectOnAppear: ViewModifier {
     public let connect: () -> Void
 
     @Environment(\.isHidden) var isHidden
+    // Connection is for this mounted view and can be deferred until it becomes visible.
     @State private var isConnected = false
+    @State private var appeared = false
+
+    private var shouldDefer: Bool { isHidden && !connectIfHidden }
+
+    private func connectIfNeeded(deferred: Bool) {
+        guard appeared, !isConnected, !deferred else { return }
+        isConnected = true
+        connect()
+    }
 
     public func body(content: Content) -> some View {
         content
             .onAppear {
-                guard !isConnected else { return }
-                guard !isHidden || connectIfHidden else { return }
-                connect()
-                isConnected = true
+                appeared = true
+                connectIfNeeded(deferred: shouldDefer)
             }
+            .onDisappear { appeared = false }
+            .onChange(of: shouldDefer) { deferred in connectIfNeeded(deferred: deferred) }
     }
 }
 

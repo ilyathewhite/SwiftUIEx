@@ -78,23 +78,30 @@ public extension EventGenerator {
 @MainActor
 private final class PlatformEventGenerator {
     private let eventGenerator: Hammer.EventGenerator
-    private let hostingController: UIHostingController<AnyView>
-    private let window: UIWindow?
+    private let testWindow: UIWindow?
+    private weak var previousKeyWindow: UIWindow?
 
     init<Content: View>(
         view: Content,
         accessibilityDelay: TimeInterval
     ) async throws {
-        let hostingController = UIHostingController(rootView: AnyView(view))
-        self.hostingController = hostingController
-        if let window = firstSceneWindow() {
+        let hostingController = UIHostingController(rootView: view)
+        if let previous = firstSceneWindow(), let scene = previous.windowScene {
+            let window = UIWindow(windowScene: scene)
+            self.previousKeyWindow = previous
+            self.testWindow = window
             window.rootViewController = hostingController
             window.makeKeyAndVisible()
-            self.window = window
-            self.eventGenerator = try Hammer.EventGenerator(window: window)
+            do {
+                self.eventGenerator = try Hammer.EventGenerator(window: window)
+            }
+            catch {
+                Self.close(window, restoring: previous)
+                throw error
+            }
         }
         else {
-            self.window = nil
+            self.testWindow = nil
             self.eventGenerator = try Hammer.EventGenerator(viewController: hostingController)
         }
 
@@ -103,32 +110,32 @@ private final class PlatformEventGenerator {
         }
     }
 
-    func fingerTap(at accessibilityIdentifier: String) throws {
+    isolated deinit {
+        if let testWindow { Self.close(testWindow, restoring: previousKeyWindow) }
+    }
+
+    private static func close(_ window: UIWindow, restoring previous: UIWindow?) {
+        let restoreKey = window.isKeyWindow
+        window.isHidden = true
+        window.rootViewController = nil
+        if restoreKey, let previous, !previous.isHidden { previous.makeKey() }
+    }
+
+    private func translatingMissingView<T>(_ action: () throws -> T) throws -> T {
         do {
-            try eventGenerator.fingerTap(at: accessibilityIdentifier)
+            return try action()
         }
-        catch let error as HammerError {
-            switch error {
-            case .unableToFindView(let identifier):
-                throw TestKit.TestingError.missingViewWithAccessibilityIdentifier(identifier)
-            default:
-                throw error
-            }
+        catch HammerError.unableToFindView(let identifier) {
+            throw TestKit.TestingError.missingViewWithAccessibilityIdentifier(identifier)
         }
     }
 
+    func fingerTap(at accessibilityIdentifier: String) throws {
+        try translatingMissingView { try eventGenerator.fingerTap(at: accessibilityIdentifier) }
+    }
+
     func viewWithIdentifier(_ accessibilityIdentifier: String) throws -> UIView {
-        do {
-            return try eventGenerator.viewWithIdentifier(accessibilityIdentifier)
-        }
-        catch let error as HammerError {
-            switch error {
-            case .unableToFindView(let identifier):
-                throw TestKit.TestingError.missingViewWithAccessibilityIdentifier(identifier)
-            default:
-                throw error
-            }
-        }
+        try translatingMissingView { try eventGenerator.viewWithIdentifier(accessibilityIdentifier) }
     }
 
     func viewWithAccessibilityLabel(_ label: String) throws -> UIView {
@@ -145,11 +152,13 @@ private final class PlatformEventGenerator {
         numberOfTimes tapCount: Int,
         interval: TimeInterval
     ) throws {
-        try eventGenerator.fingerTap(index, at: location, numberOfTimes: tapCount, interval: interval)
+        try translatingMissingView {
+            try eventGenerator.fingerTap(index, at: location, numberOfTimes: tapCount, interval: interval)
+        }
     }
 
     func fingerDown(_ index: FingerIndex?, at location: HammerLocatable?) throws {
-        try eventGenerator.fingerDown(index, at: location)
+        try translatingMissingView { try eventGenerator.fingerDown(index, at: location) }
     }
 
     func fingerMove(_ indices: [FingerIndex?], translationX x: CGFloat, y: CGFloat, duration: TimeInterval) throws {
@@ -166,7 +175,9 @@ private final class PlatformEventGenerator {
         to endPoint: HammerLocatable,
         duration: TimeInterval
     ) throws {
-        try eventGenerator.fingerDrag(index, from: startPoint, to: endPoint, duration: duration)
+        try translatingMissingView {
+            try eventGenerator.fingerDrag(index, from: startPoint, to: endPoint, duration: duration)
+        }
     }
 }
 

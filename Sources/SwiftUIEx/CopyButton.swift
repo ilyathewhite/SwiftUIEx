@@ -30,15 +30,26 @@ extension TransferableEx {
 }
 #endif
 
+struct CopyFeedback {
+    private(set) var expires = Date.distantPast
+
+    mutating func show(at date: Date) {
+        expires = date.addingTimeInterval(0.75)
+    }
+
+    func isVisible(at date: Date) -> Bool { date < expires }
+}
+
 public struct CopyButton<T: TransferableEx>: View {
     let value: T?
 
-    @State private var didCopy = false
+    // Only the uncontrolled button owns transient feedback for its own pasteboard writes.
+    @State private var confirmation = CopyFeedback()
     private var feedback: Bool?
     private var copyAction: (() -> Void)?
 
     var icon: String {
-        (feedback ?? didCopy) ? "checkmark" : "square.on.square"
+        (feedback ?? confirmation.isVisible(at: .now)) ? "checkmark" : "square.on.square"
     }
 
     public init(_ value: T?) {
@@ -60,24 +71,26 @@ public struct CopyButton<T: TransferableEx>: View {
         guard let value else { return }
 #if os(macOS)
         let pboard = NSPasteboard.general
+        let item = value.pasteboardItem
         pboard.clearContents()
-        pboard.writeObjects([value.pasteboardItem])
+        guard pboard.writeObjects([item]) else {
+            confirmation = CopyFeedback()
+            return
+        }
 #else
         let pboard = UIPasteboard.general
         pboard.setItemProviders([value.itemProvider], localOnly: false, expirationDate: nil)
 #endif
-        didCopy = true
-        Task {
-            try? await Task.sleep(for: .seconds(0.75))
-            didCopy = false
-        }
+        confirmation.show(at: .now)
     }
 
     public var body: some View {
         Button(action: copy) {
-            Image(systemName: icon)
-                .padding()
-                .contentShape(Rectangle())
+            TimelineView(.explicit([confirmation.expires])) { _ in
+                Image(systemName: icon)
+                    .padding()
+                    .contentShape(Rectangle())
+            }
         }
         .disabled(value == nil)
         .buttonStyle(.borderless)

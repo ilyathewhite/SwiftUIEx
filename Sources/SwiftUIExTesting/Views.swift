@@ -20,15 +20,10 @@ private func accessibilityIdentifier(for view: TestPlatformView) -> String? {
 
 @MainActor
 func firstSceneWindow() -> UIWindow? {
-    guard let windowScene = UIApplication.shared.connectedScenes
-        .compactMap({ $0 as? UIWindowScene })
-        .first,
-        let window = windowScene.windows.first
-    else {
-        return nil
-    }
-
-    return window
+    UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }?
+        .windows.first { $0.isKeyWindow }
 }
 
 @MainActor

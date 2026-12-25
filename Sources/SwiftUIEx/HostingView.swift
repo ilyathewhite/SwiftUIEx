@@ -24,7 +24,7 @@ public class HostingView<Content>: UIView where Content: View {
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         guard window != nil else { return }
-        guard let view = vc.view else { return }
+        guard let view = vc.view, view.superview !== self else { return }
         view.backgroundColor = .clear
         addSubview(view)
 

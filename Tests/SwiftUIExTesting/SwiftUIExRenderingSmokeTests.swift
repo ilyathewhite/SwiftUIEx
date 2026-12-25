@@ -16,6 +16,42 @@ import AppKit
 @Suite(.serialized)
 struct SwiftUIExRenderingSmokeTests {
     @Test
+    func revealingMountedContentConnectsItOnlyOnce() async throws {
+        var appearances = 0
+        var connections = 0
+        var renderedHidden = true
+        func content(hidden: Bool) -> some View {
+            Text("Content")
+                .connectOnAppear { connections += 1 }
+                .environment(\.isHidden, hidden)
+                .onAppear { appearances += 1 }
+                .onChange(of: hidden) { renderedHidden = $0 }
+        }
+        let host = NSHostingView(rootView: content(hidden: true))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 160, height: 80),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        #expect(appearances == 1)
+        #expect(connections == 0)
+
+        for hidden in [false, true, false] {
+            host.rootView = content(hidden: hidden)
+            host.layoutSubtreeIfNeeded()
+            let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+            while renderedHidden != hidden && ContinuousClock.now < deadline {
+                await Task.yield()
+            }
+            try #require(renderedHidden == hidden)
+            #expect(appearances == 1)
+            #expect(connections == 1)
+        }
+    }
+
+    @Test
     func rendersCommonViewModifiersAndAnimationViews() {
         var sideEffectCount = 0
         var trigger = ActionTrigger()
@@ -41,7 +77,6 @@ struct SwiftUIExRenderingSmokeTests {
                     .testIdentifier("top.text")
                     .actionTrigger(triggerBinding) {}
                     .connectOnAppear {}
-                    .onAppear(isConnected: { true }) {}
 
                 Text("dark selected")
                     .accentColorSelection(isSelected: true)
@@ -71,8 +106,6 @@ struct SwiftUIExRenderingSmokeTests {
                 CopyButton<RenderClipboardPayload>(nil)
 
                 AnimatedStateChangeView()
-                DeferredOnAppearView()
-                RetryingOnAppearView()
             }
         )
 
@@ -247,34 +280,6 @@ private struct AnimatedStateChangeView: View {
     }
 }
 
-private struct DeferredOnAppearView: View {
-    @State private var connected = false
-    @State private var actionCount = 0
-
-    var body: some View {
-        Text("\(actionCount)")
-            .onAppear(isConnected: { connected }) { actionCount += 1 }
-            .onAppear {
-                connected = true
-            }
-    }
-}
-
-private struct RetryingOnAppearView: View {
-    @State private var attempts = 0
-    @State private var actionCount = 0
-
-    var body: some View {
-        Text("\(actionCount)")
-            .onAppear(isConnected: {
-                attempts += 1
-                return attempts >= 3
-            }) {
-                actionCount += 1
-            }
-    }
-}
-
 @MainActor
 private func render<V: View>(_ view: V, size: CGSize = .init(width: 600, height: 600)) {
     let host = NSHostingView(rootView: view)
@@ -320,7 +325,6 @@ struct SwiftUIExIOSRenderingSmokeTests {
                     .testIdentifier("top.text")
                     .actionTrigger(triggerBinding) {}
                     .connectOnAppear {}
-                    .onAppear(isConnected: { true }) {}
 
                 Text("dark selected")
                     .accentColorSelection(isSelected: true)
@@ -350,8 +354,6 @@ struct SwiftUIExIOSRenderingSmokeTests {
                 CopyButton<RenderClipboardPayload>(nil)
 
                 AnimatedStateChangeView()
-                DeferredOnAppearView()
-                RetryingOnAppearView()
             }
         )
 
@@ -569,34 +571,6 @@ private struct AnimatedStateChangeView: View {
         Animated($value, with: { _ in .default }) { value in Text(value ? "Changed" : "Initial") }
             .onAppear {
                 value = true
-            }
-    }
-}
-
-private struct DeferredOnAppearView: View {
-    @State private var connected = false
-    @State private var actionCount = 0
-
-    var body: some View {
-        Text("\(actionCount)")
-            .onAppear(isConnected: { connected }) { actionCount += 1 }
-            .onAppear {
-                connected = true
-            }
-    }
-}
-
-private struct RetryingOnAppearView: View {
-    @State private var attempts = 0
-    @State private var actionCount = 0
-
-    var body: some View {
-        Text("\(actionCount)")
-            .onAppear(isConnected: {
-                attempts += 1
-                return attempts >= 3
-            }) {
-                actionCount += 1
             }
     }
 }

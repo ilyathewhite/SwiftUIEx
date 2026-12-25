@@ -51,12 +51,15 @@ public struct StyledTextField: UIViewRepresentable {
             let newText = text.replacingCharacters(in: strRange, with: string)
             if let formatter = parent.formatter {
                 var replacementText: NSString?
-                formatter.isPartialStringValid(newText, newEditingString: &replacementText, errorDescription: nil)
-                parent.text = replacementText as? String ?? text
+                if !formatter.isPartialStringValid(newText, newEditingString: &replacementText, errorDescription: nil) {
+                    if let replacementText {
+                        textField.text = replacementText as String
+                        parent.text = replacementText as String
+                    }
+                    return false
+                }
             }
-            else {
-                parent.text = newText
-            }
+            parent.text = newText
             return true
         }
 
@@ -155,10 +158,16 @@ public struct StyledTextField: NSViewRepresentable {
             guard let fieldEditor = obj.userInfo?["NSFieldEditor"] as? NSTextView else { return }
             committedText = nil
             let text = fieldEditor.string
-            if let formatter = parent.formatter {
+            if let formatter = parent.formatter, !fieldEditor.hasMarkedText() {
                 var replacementText: NSString?
-                formatter.isPartialStringValid(text, newEditingString: &replacementText, errorDescription: nil)
-                fieldEditor.string = replacementText as? String ?? text
+                if !formatter.isPartialStringValid(text, newEditingString: &replacementText, errorDescription: nil) {
+                    let replacement = replacementText as String? ?? parent.text
+                    if replacement != text {
+                        let caret = min(fieldEditor.selectedRange().location, replacement.utf16.count)
+                        fieldEditor.string = replacement
+                        fieldEditor.setSelectedRange(NSRange(location: caret, length: 0))
+                    }
+                }
             }
             parent.text = fieldEditor.string
         }

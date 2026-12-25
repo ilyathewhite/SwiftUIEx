@@ -19,6 +19,20 @@ import UIKit
 @Suite(.serialized)
 struct SwiftUIExCoreTests {
     @Test
+    func secondCopyExtendsConfirmationUntilItsOwnDeadline() {
+        var feedback = CopyFeedback()
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        #expect(!feedback.isVisible(at: start))
+        feedback.show(at: start)
+        #expect(feedback.isVisible(at: start))
+        feedback.show(at: start.addingTimeInterval(0.5))
+        #expect(feedback.isVisible(at: start.addingTimeInterval(0.75)))
+        #expect(feedback.isVisible(at: start.addingTimeInterval(1.249)))
+        #expect(!feedback.isVisible(at: start.addingTimeInterval(1.25)))
+        #expect(!feedback.isVisible(at: start.addingTimeInterval(1.251)))
+    }
+
+    @Test
     func actionTriggerIncrementsAndComparesByCounter() {
         var trigger = ActionTrigger()
         let initial = trigger
@@ -393,8 +407,22 @@ struct SwiftUIExCoreTests {
         #expect(coordinator.textField(
             textField,
             shouldChangeCharactersIn: NSRange(location: 0, length: 0),
+            replacementString: "1"
+        ))
+        #expect(text == "1")
+        textField.text = "1"
+        #expect(!coordinator.textField(
+            textField,
+            shouldChangeCharactersIn: NSRange(location: 0, length: 1),
+            replacementString: "reject"
+        ))
+        #expect(text == "1")
+        #expect(!coordinator.textField(
+            textField,
+            shouldChangeCharactersIn: NSRange(location: 0, length: 1),
             replacementString: "replace"
         ))
+        #expect(textField.text == "123")
         #expect(text == "123")
 
         textField.text = "123"
@@ -421,6 +449,10 @@ struct SwiftUIExCoreTests {
         #expect(hostingView.subviews.contains(hostingView.vc.view))
         #expect(hostingView.vc.view.backgroundColor == .clear)
         #expect(!hostingView.vc.view.translatesAutoresizingMaskIntoConstraints)
+        #expect(hostingView.constraints.count == 4)
+        hostingView.removeFromSuperview()
+        window.addSubview(hostingView)
+        hostingView.didMoveToWindow()
         #expect(hostingView.constraints.count == 4)
 
         window.isHidden = true
@@ -508,7 +540,7 @@ struct SwiftUIExCoreTests {
 
 #if os(macOS)
     @Test
-    func copyButtonWritesTransferableValueToPasteboard() async {
+    func copyButtonWritesTransferableValueToPasteboard() {
         let value = ClipboardPayload(text: "copied")
         let button = CopyButton(value)
         let emptyButton = CopyButton<ClipboardPayload>(nil)
@@ -520,7 +552,6 @@ struct SwiftUIExCoreTests {
         button.copy()
 
         #expect(NSPasteboard.general.string(forType: .string) == "copied")
-        try? await Task.sleep(for: .seconds(0.8))
     }
 
     @Test
@@ -607,6 +638,19 @@ struct SwiftUIExCoreTests {
         let textField = NSTextField()
         let fieldEditor = NSTextView()
 
+        fieldEditor.string = "1234"
+        fieldEditor.setSelectedRange(.init(location: 2, length: 0))
+        let change = Notification(name: NSControl.textDidChangeNotification, object: textField, userInfo: [
+            "NSFieldEditor": fieldEditor
+        ])
+        coordinator.controlTextDidChange(change)
+        #expect(text == "1234")
+        #expect(fieldEditor.selectedRange().location == 2)
+        fieldEditor.string = "reject"
+        coordinator.controlTextDidChange(change)
+        #expect(text == "1234")
+        #expect(fieldEditor.string == "1234")
+
         fieldEditor.string = "replace"
         coordinator.controlTextDidChange(.init(name: NSControl.textDidChangeNotification, object: textField, userInfo: [
             "NSFieldEditor": fieldEditor
@@ -635,6 +679,7 @@ private final class DeterministicFormatter: Formatter {
         errorDescription error: AutoreleasingUnsafeMutablePointer<NSString?>?
     ) -> Bool {
         _ = error
+        if partialString == "reject" { return false }
         if partialString == "replace" {
             newString?.pointee = "123"
             return false

@@ -112,11 +112,37 @@ struct EventGeneratorContractTests {
     }
 
     @Test
+    func generatorLeavesTheAppRootInPlace() async throws {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        guard let window = scene?.keyWindow else { return }
+        let previous = window.rootViewController
+        do {
+            let generator = try await EventGenerator(view: Text("Hosted"))
+            #expect(window.rootViewController === previous)
+            withExtendedLifetime(generator) {}
+        }
+        #expect(window.rootViewController === previous)
+        #expect(window.isKeyWindow)
+    }
+
+    @Test
     func missingIdentifierThrowsTestingError() async throws {
         let eventGenerator = try await EventGenerator(
             view: Text("Existing View")
                 .testIdentifier("existing.view.identifier")
         )
+
+        let expected = TestKit.TestingError.missingViewWithAccessibilityIdentifier("missing.view.identifier")
+        #expect(throws: expected) {
+            try eventGenerator.fingerTap(at: "missing.view.identifier", numberOfTimes: 2)
+        }
+        #expect(throws: expected) {
+            try eventGenerator.fingerDown(at: "missing.view.identifier")
+        }
+        #expect(throws: expected) {
+            try eventGenerator.fingerDrag(from: "missing.view.identifier", to: "existing.view.identifier", duration: 0.1)
+        }
 
         do {
             try eventGenerator.fingerTap(at: "missing.view.identifier")
